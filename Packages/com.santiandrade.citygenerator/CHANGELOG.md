@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.11.1] - 2026-12-06
+
 ### Fixed
 
 - With **Enable Physics** on, a traffic car knocked into the air (thrown up by a hit, or left
