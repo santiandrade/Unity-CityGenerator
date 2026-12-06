@@ -61,8 +61,16 @@ namespace CityGenerator.Runtime
         private const float VehicleRecoveryUprightDot = 0.98f; // Vector3.Dot(transform.up, Vector3.up)
         private const float VehicleRecoveryMinDuration = 0.5f;
         private const float VehicleRecoveryMaxDuration = 8f;
-        // Horizontal speed (m/s) below which a Recovering car counts as having stopped sliding.
+        // Horizontal and vertical speed (m/s) below which a Recovering car counts as having stopped
+        // sliding / falling.
         private const float VehicleRecoverySpeedSettle = 0.5f;
+        // Distance (m) above or below the road beyond which a Recovering car is clearly off the
+        // road surface: wide enough for a car resting on the sidewalk or the kerb (0.18m above
+        // the road), well short of the roof of another car or a prop.
+        private const float VehicleRecoveryMaxRoadOffset = 0.5f;
+        // How far above the road the room check for a large drop starts (see HasRoomAtRoadHeight):
+        // above the sidewalk and kerb, so the ground under the car never counts as an obstacle.
+        private const float VehicleRoomCheckFloorClearance = 0.3f;
         // Seconds a Recovering car stays free after the last time a dynamic body (the player's
         // car, typically) pushed it.
         private const float VehicleRecoveryContactGrace = 0.5f;
@@ -835,23 +843,30 @@ namespace CityGenerator.Runtime
         /// physics vehicle's motion is only meaningful there.
         ///
         /// Settled means low angular velocity, close to upright, sliding below
-        /// VehicleRecoverySpeedSettle, and no dynamic body pushing it for VehicleRecoveryContactGrace.
-        /// The linear-speed and push conditions were added after QA in a consuming project: the
-        /// builder freezes X/Z rotation, so a car is always upright and usually spins slowly --
-        /// with only the first two conditions it re-attached as soon as the minimum duration was
-        /// up, still sliding at several m/s, and Driving stopped it dead on the spot (or held it
-        /// as a wall while the player kept pushing). The maximum duration counts from the last
-        /// push, so a car the player keeps shoving stays free for as long as the shoving lasts.
+        /// VehicleRecoverySpeedSettle, no longer moving up or down (same threshold), within
+        /// VehicleRecoveryMaxRoadOffset of the road height, and no dynamic body pushing it for
+        /// VehicleRecoveryContactGrace. The builder freezes X/Z rotation, so a car is always
+        /// upright and usually spins slowly: with only the first two conditions it re-attached as
+        /// soon as the minimum duration was up -- still sliding at several m/s, and Driving
+        /// stopped it dead on the spot (or held it as a wall while the player kept pushing); or
+        /// still in the air, thrown up by the hit or resting on another car's roof, and Driving
+        /// froze it at that height for good. The maximum duration counts from the last push, so
+        /// a car the player keeps shoving stays free for as long as the shoving lasts; when it
+        /// runs out the car re-attaches settled or not, and TryReattach puts it back at road
+        /// height.
         /// </summary>
         private void TickRecovering(float dt)
         {
             float elapsed = Time.time - recoveringSince;
             Vector3 velocity = rb.linearVelocity;
+            float verticalSpeed = velocity.y;
             velocity.y = 0f;
             bool pushedRecently = Time.time - lastPushedTime < VehicleRecoveryContactGrace;
             bool settled = rb.angularVelocity.magnitude < VehicleRecoveryAngularVelocitySettle
                             && Vector3.Dot(transform.up, Vector3.up) > VehicleRecoveryUprightDot
                             && velocity.sqrMagnitude < VehicleRecoverySpeedSettle * VehicleRecoverySpeedSettle
+                            && Mathf.Abs(verticalSpeed) < VehicleRecoverySpeedSettle
+                            && Mathf.Abs(rb.position.y - RoadHeight) < VehicleRecoveryMaxRoadOffset
                             && !pushedRecently;
 
             if (elapsed < VehicleRecoveryMinDuration)
@@ -864,9 +879,11 @@ namespace CityGenerator.Runtime
         }
 
         /// <summary>
-        /// Straightens the vehicle upright (keeping its current yaw) and looks for a network node
-        /// ahead of its resting position/heading -- the same FindNodeAhead call Start already uses
-        /// for the initial attach. Retries a bounded number of times, spaced out in time (the car
+        /// Straightens the vehicle upright (keeping its current yaw), puts it back at road height
+        /// (or, if it is still well above the road with something solid under it, keeps it free
+        /// and tries again later -- see HasRoomAtRoadHeight) and looks for a network node ahead of
+        /// its resting position/heading -- the same FindNodeAhead call Start already uses for the
+        /// initial attach. Retries a bounded number of times, spaced out in time (the car
         /// may still be settling), before giving up via the same enabled = false fallback
         /// AdvanceToNextNode already uses for a genuine Custom Grid dead end.
         /// </summary>
@@ -882,7 +899,22 @@ namespace CityGenerator.Runtime
             Quaternion uprightRotation = Quaternion.LookRotation(forward.normalized, Vector3.up);
             transform.rotation = uprightRotation;
 
-            int node = network.FindNodeAhead(transform.position, uprightRotation * Vector3.forward);
+            // Driving freezes the height the car has now, so it must go back to the road first. A
+            // large drop (only the maximum duration gets here with one: the settle check demands
+            // the road height) needs room down there: a car still resting on another car or a prop
+            // stays free and tries again later, rather than being buried in what it rests on. Not
+            // counted as a failed attempt -- the car is fine, just not down yet.
+            Vector3 roadPosition = rb.position;
+            float roadHeight = RoadHeight;
+            bool largeDrop = Mathf.Abs(roadPosition.y - roadHeight) >= VehicleRecoveryMaxRoadOffset;
+            roadPosition.y = roadHeight;
+            if (largeDrop && !HasRoomAtRoadHeight(roadPosition, uprightRotation))
+            {
+                nextReattachAttemptTime = Time.time + VehicleReattachRetryInterval;
+                return;
+            }
+
+            int node = network.FindNodeAhead(roadPosition, uprightRotation * Vector3.forward);
             if (node < 0)
             {
                 reattachAttempts++;
@@ -907,8 +939,77 @@ namespace CityGenerator.Runtime
             flatVelocity.y = 0f;
             speed = Mathf.Clamp(Vector3.Dot(flatVelocity, uprightRotation * Vector3.forward), 0f, maxSpeed);
 
+            // Back to road height on the Rigidbody, the transform and the velocity together, so
+            // neither the next physics step nor interpolation leaves anything floating. A car
+            // resting on the sidewalk (0.18m up) is pulled down into its slab too and drives off
+            // it partly sunk -- better than keeping that height on the road for good.
+            transform.SetPositionAndRotation(roadPosition, uprightRotation);
+            rb.position = roadPosition;
+            rb.rotation = uprightRotation;
+            rb.linearVelocity = flatVelocity;
+
             physicsState = PhysicsState.Driving;
             EnterDrivingPhysics();
+        }
+
+        /// <summary>
+        /// Height of the road surface of this car's own city: every TrafficNetwork node is built at
+        /// local y = 0 and projected through the network's transform (SPEC 16), so this is 0 for a
+        /// city at the origin and follows a city copied to another height.
+        /// </summary>
+        private float RoadHeight => network != null ? network.transform.position.y : 0f;
+
+        /// <summary>
+        /// Whether this car's own box fits at <paramref name="position"/> (on the road) with
+        /// nothing but itself in it. The box starts VehicleRoomCheckFloorClearance above the road,
+        /// so the road, sidewalk and kerb under it never count, and is shrunk by a few centimetres
+        /// on each side so a body merely touching it doesn't either. Anything else that isn't a
+        /// trigger blocks: another car, the player's car, a pedestrian, a prop.
+        /// </summary>
+        private bool HasRoomAtRoadHeight(Vector3 position, Quaternion rotation)
+        {
+            const float skin = 0.05f;
+            Vector3 center;
+            Vector3 halfExtents;
+            Quaternion boxRotation = rotation;
+            if (ownCollider is BoxCollider box)
+            {
+                Vector3 scale = transform.lossyScale;
+                Vector3 absScale = new Vector3(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z));
+                center = position + rotation * Vector3.Scale(box.center, scale);
+                halfExtents = Vector3.Scale(box.size * 0.5f, absScale);
+            }
+            else if (ownCollider != null)
+            {
+                Bounds bounds = ownCollider.bounds;
+                center = position + (bounds.center - transform.position);
+                halfExtents = bounds.extents;
+                boxRotation = Quaternion.identity; // world-aligned bounds
+            }
+            else
+            {
+                return true;
+            }
+
+            float top = center.y + halfExtents.y;
+            float bottom = Mathf.Max(center.y - halfExtents.y, position.y + VehicleRoomCheckFloorClearance);
+            if (top <= bottom)
+                return true;
+
+            center.y = (top + bottom) * 0.5f;
+            halfExtents.y = (top - bottom) * 0.5f;
+            halfExtents.x = Mathf.Max(0.01f, halfExtents.x - skin);
+            halfExtents.z = Mathf.Max(0.01f, halfExtents.z - skin);
+
+            int count = Physics.OverlapBoxNonAlloc(center, halfExtents, overlaps, boxRotation, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                Collider hit = overlaps[i];
+                if (hit == ownCollider || (hit.attachedRigidbody != null && hit.attachedRigidbody == rb))
+                    continue;
+                return false;
+            }
+            return true;
         }
 
         /// <summary>

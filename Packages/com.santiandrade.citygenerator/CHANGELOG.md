@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- With **Enable Physics** on, a traffic car knocked into the air (thrown up by a hit, or left
+  resting on top of another car or a prop) could go back to driving several metres above the
+  street and stay there. A knocked car now waits until it has stopped moving up or down and is
+  back near the road before it drives again, and it always drives again at road height. If it
+  is still resting on something solid when the waiting time runs out, it stays a free wreck
+  until it can drop to the road, instead of being pushed into what it rests on.
+
 ## [3.11.0] - 2026-11-25
 
 ### Added

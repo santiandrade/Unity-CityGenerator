@@ -264,19 +264,14 @@ namespace CityGenerator.Tests.PlayMode.Traffic
         public IEnumerator AfterSettling_RecoveringExits_AndReattachesToAValidNode()
         {
             (TrafficNetwork network, CarAgent agent) = BuildDrivingCar(new Vector3(70000f, 0f, 0f));
+            // A floor and a moderate side hit: with no floor and a 40 m/s hit from behind, the car
+            // fell and flew forwards for good, never settled once a Recovering car had to stop
+            // sliding first, and by the maximum duration it was so far past the network that no
+            // node was ahead of it any more.
+            BuildGround(carGo.transform.position);
             yield return null;
 
-            FireProjectileAt(carGo, speed: 40f, mass: 1500f);
-
-            float enterTimeout = Time.time + 5f;
-            while (PhysicsStateName(agent) != "Recovering" && Time.time < enterTimeout)
-                yield return new WaitForFixedUpdate();
-            Assert.AreEqual("Recovering", PhysicsStateName(agent), "Setup sanity: the car must enter Recovering before it can exit it.");
-
-            // With no ground and no drag, the projectile would otherwise keep resting against the
-            // car forever, and a body still pushing it deliberately keeps it in Recovering (see
-            // Recovering_StaysFreeWhileADynamicBodyKeepsPushingIt).
-            projectileGo.SetActive(false);
+            yield return KnockIntoRecovering(agent);
 
             // Speed up simulated time so this test doesn't have to wait out the full real-time
             // VehicleRecoveryMaxDuration (8s) safety cap.
@@ -376,7 +371,11 @@ namespace CityGenerator.Tests.PlayMode.Traffic
             // and each one runs many physics steps, which made this test fail there (it passed in
             // batch mode). With it the test sees the same frames on any machine.
             Time.captureDeltaTime = 1f / 60f;
-            (_, CarAgent agent) = BuildDrivingCar(new Vector3(170000f, 0f, 0f));
+            // Close to the origin, unlike the other tests here: at x = 170000 a float position
+            // moves in 0.0156 m steps, more than the pusher's 0.3 m/s covers in one physics step,
+            // so it never moved and only pushed the car if the knock happened to leave the car
+            // touching it -- the test failed whenever the car came to rest an inch away.
+            (_, CarAgent agent) = BuildDrivingCar(new Vector3(-3000f, 0f, 3000f));
             BuildGround(carGo.transform.position);
             yield return null;
 
@@ -409,6 +408,116 @@ namespace CityGenerator.Tests.PlayMode.Traffic
                 yield return new WaitForFixedUpdate();
 
             Assert.AreEqual("Driving", PhysicsStateName(agent), "Once the push stops, the car must re-attach.");
+        }
+
+        /// <summary>Puts the car straight into Recovering, as a hard impact would, without a
+        /// projectile that could keep touching it afterwards.</summary>
+        private static void ForceRecovering(CarAgent agent)
+        {
+            MethodInfo enter = typeof(CarAgent).GetMethod("EnterRecovering", BindingFlags.NonPublic | BindingFlags.Instance);
+            Assert.IsNotNull(enter, "EnterRecovering not found on CarAgent");
+            enter.Invoke(agent, null);
+            Assert.AreEqual("Recovering", PhysicsStateName(agent), "Setup sanity: the car must be Recovering.");
+        }
+
+        /// <summary>Waits until the car leaves Recovering (or the timeout passes) and returns the
+        /// Rigidbody's height on the first physics step it spends Driving again.</summary>
+        private static IEnumerator WaitForReattach(CarAgent agent, float timeout, float[] heightAtReattach)
+        {
+            Rigidbody rb = agent.GetComponent<Rigidbody>();
+            float until = Time.time + timeout;
+            while (PhysicsStateName(agent) == "Recovering" && Time.time < until)
+                yield return new WaitForFixedUpdate();
+            heightAtReattach[0] = rb.position.y;
+        }
+
+        [UnityTest]
+        public IEnumerator Recovering_ThrownUpwards_ReattachesAtRoadHeight_NotMidAir()
+        {
+            Time.captureDeltaTime = 1f / 60f;
+            (_, CarAgent agent) = BuildDrivingCar(new Vector3(-4000f, 0f, 4000f));
+            BuildGround(carGo.transform.position);
+            yield return null;
+
+            // Thrown straight up, as a hit from below or from a car riding up its side would.
+            // Frozen X/Z rotation keeps it upright and not spinning, and its horizontal speed is
+            // zero: with the vertical speed left out of the settle check, it re-attached mid-air
+            // the moment the minimum Recovering duration was up and Driving froze it there.
+            ForceRecovering(agent);
+            Rigidbody rb = agent.GetComponent<Rigidbody>();
+            rb.linearVelocity = Vector3.up * 6f;
+
+            var height = new float[1];
+            yield return WaitForReattach(agent, 10f, height);
+
+            Assert.AreEqual("Driving", PhysicsStateName(agent), "The car must land, settle and re-attach.");
+            Assert.AreEqual(0f, height[0], 0.01f, "A car must never re-attach in mid-air: Driving freezes its height.");
+
+            for (int i = 0; i < 30; i++)
+                yield return new WaitForFixedUpdate();
+            Assert.AreEqual(0f, rb.position.y, 0.01f, "Once Driving, the car must stay at road height.");
+            Assert.AreEqual(0f, agent.transform.position.y, 0.01f, "The transform must follow the Rigidbody to road height.");
+        }
+
+        [UnityTest]
+        public IEnumerator Recovering_StillFallingAtTheMaximumDuration_ReattachesAtRoadHeight()
+        {
+            (_, CarAgent agent) = BuildDrivingCar(new Vector3(-6000f, 0f, 6000f));
+            yield return null;
+
+            // No ground at all: the car falls for as long as it is free, so it never settles and
+            // only the VehicleRecoveryMaxDuration cap re-attaches it -- wherever it happens to be.
+            ForceRecovering(agent);
+            Rigidbody rb = agent.GetComponent<Rigidbody>();
+            rb.position += Vector3.up * 3f;
+            agent.transform.position = rb.position;
+
+            Time.timeScale = 8f;
+            var height = new float[1];
+            yield return WaitForReattach(agent, 20f, height);
+
+            Assert.AreEqual("Driving", PhysicsStateName(agent), "The maximum duration must re-attach the car.");
+            Assert.AreEqual(0f, height[0], 0.01f, "A car re-attached by the maximum duration must be put back at road height.");
+            Assert.AreEqual(0f, rb.linearVelocity.y, 0.01f, "No vertical speed may be left over once Driving.");
+        }
+
+        [UnityTest]
+        public IEnumerator Recovering_RestingOnSomethingSolid_IsNeverDroppedIntoIt()
+        {
+            (_, CarAgent agent) = BuildDrivingCar(new Vector3(-7000f, 0f, 7000f));
+            BuildGround(carGo.transform.position);
+
+            // A static block 1.5 m tall under the car (a prop, or the roof of a car that is not
+            // going anywhere): dropping the car to road height would bury it inside the block.
+            var block = new GameObject("Block");
+            pusherGo = block; // cleaned up by TearDown
+            block.transform.position = carGo.transform.position + Vector3.down * 0.55f + Vector3.up * 0.75f;
+            block.AddComponent<BoxCollider>().size = new Vector3(4f, 1.5f, 4f);
+            yield return null;
+
+            ForceRecovering(agent);
+            Rigidbody rb = agent.GetComponent<Rigidbody>();
+            Vector3 onTop = carGo.transform.position + Vector3.up * 1.55f;
+            rb.position = onTop;
+            agent.transform.position = onTop;
+
+            // Well past VehicleRecoveryMaxDuration.
+            Time.timeScale = 8f;
+            float until = Time.time + 12f;
+            while (Time.time < until)
+            {
+                yield return new WaitForFixedUpdate();
+                Assert.AreEqual("Recovering", PhysicsStateName(agent), "A car resting on top of something solid must stay free instead of driving on at that height.");
+            }
+            Assert.Greater(rb.position.y, 0.9f, "The car must still be resting on the block, not dropped into it.");
+
+            // Once the block is gone the car falls to the ground, settles and re-attaches there.
+            block.SetActive(false);
+            var height = new float[1];
+            yield return WaitForReattach(agent, 20f, height);
+
+            Assert.AreEqual("Driving", PhysicsStateName(agent), "With nothing below it but the road, the car must re-attach.");
+            Assert.AreEqual(0f, height[0], 0.01f, "And it must re-attach at road height.");
         }
     }
 }
