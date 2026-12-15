@@ -76,6 +76,11 @@ namespace CityGenerator.Runtime
         private const float VehicleRecoveryContactGrace = 0.5f;
         private const int VehicleReattachMaxAttempts = 5;
         private const float VehicleReattachRetryInterval = 0.5f;
+        // Spots tried along the car's heading when the road right under a car stuck above it is
+        // taken (see TryFindRoomAtRoadHeight), in steps of the car's own length plus this gap (m):
+        // under it, one step back, one ahead, two back, two ahead.
+        private const float VehicleReattachSpotGap = 1f;
+        private static readonly int[] VehicleReattachSpotSteps = { 0, -1, 1, -2, 2 };
 
         // SPEC 19: bumper of a physics-mode car (see CheckBumperContact).
         private const float VehicleBumperHoldDuration = 0.5f; // s kept stopped after the contact ends
@@ -783,10 +788,18 @@ namespace CityGenerator.Runtime
         /// queue stops costing anything in the solver. Going back to dynamic carries the current
         /// driving speed over as velocity, so the car never jumps. Ignored without a Rigidbody and
         /// while Recovering (a knocked car must stay free until it re-attaches).
+        ///
+        /// Going back to dynamic is deferred while the car overlaps another car: kinematic cars
+        /// pass through each other, and a dynamic body that wakes up inside another one is pushed
+        /// out by the solver, which with this car's frozen X/Z rotation means straight up onto the
+        /// other car's roof. It stays kinematic and the physics LOD asks again on its next pass
+        /// (IsPhysicsSimulated is still false), by when the queue has usually pulled apart.
         /// </summary>
         public void SetPhysicsSimulated(bool simulated)
         {
             if (rb == null || physicsState != PhysicsState.Driving || kinematicByLod == !simulated)
+                return;
+            if (simulated && OverlapsAnotherCar())
                 return;
 
             kinematicByLod = !simulated;
@@ -901,14 +914,17 @@ namespace CityGenerator.Runtime
 
             // Driving freezes the height the car has now, so it must go back to the road first. A
             // large drop (only the maximum duration gets here with one: the settle check demands
-            // the road height) needs room down there: a car still resting on another car or a prop
-            // stays free and tries again later, rather than being buried in what it rests on. Not
-            // counted as a failed attempt -- the car is fine, just not down yet.
+            // the road height) needs room down there, never burying the car in what it rests on.
+            // Right under it is tried first, then a few spots along its heading
+            // (TryFindRoomAtRoadHeight): a car riding on the roof of another car that keeps
+            // driving always has that car under it, and waited for room there for good. With no
+            // room anywhere it stays free and tries again later. Not counted as a failed attempt
+            // -- the car is fine, just not down yet.
             Vector3 roadPosition = rb.position;
             float roadHeight = RoadHeight;
             bool largeDrop = Mathf.Abs(roadPosition.y - roadHeight) >= VehicleRecoveryMaxRoadOffset;
             roadPosition.y = roadHeight;
-            if (largeDrop && !HasRoomAtRoadHeight(roadPosition, uprightRotation))
+            if (largeDrop && !TryFindRoomAtRoadHeight(ref roadPosition, uprightRotation))
             {
                 nextReattachAttemptTime = Time.time + VehicleReattachRetryInterval;
                 return;
@@ -968,10 +984,76 @@ namespace CityGenerator.Runtime
         /// </summary>
         private bool HasRoomAtRoadHeight(Vector3 position, Quaternion rotation)
         {
+            if (!TryGetOwnBox(position, rotation, out Vector3 center, out Vector3 halfExtents, out Quaternion boxRotation))
+                return true;
+
+            int count = Physics.OverlapBoxNonAlloc(center, halfExtents, overlaps, boxRotation, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                Collider hit = overlaps[i];
+                if (hit == ownCollider || (hit.attachedRigidbody != null && hit.attachedRigidbody == rb))
+                    continue;
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// The first spot along the car's heading, at road height, where HasRoomAtRoadHeight finds
+        /// room: <paramref name="roadPosition"/> itself, then VehicleReattachSpotSteps car lengths
+        /// (plus VehicleReattachSpotGap) behind and ahead of it. A car knocked onto the roof of a
+        /// car that keeps driving rides along with it, so the road right under it is never free;
+        /// one length back is usually already clear of the car carrying it. On success
+        /// <paramref name="roadPosition"/> is moved there. FindNodeAhead then attaches the car from
+        /// that spot like from any other.
+        /// </summary>
+        private bool TryFindRoomAtRoadHeight(ref Vector3 roadPosition, Quaternion rotation)
+        {
+            Vector3 forward = rotation * Vector3.forward;
+            float step = OwnLength() + VehicleReattachSpotGap;
+            foreach (int steps in VehicleReattachSpotSteps)
+            {
+                Vector3 spot = roadPosition + forward * (steps * step);
+                if (!HasRoomAtRoadHeight(spot, rotation))
+                    continue;
+                roadPosition = spot;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Whether this car's box, where it is now, overlaps another enabled CarAgent's collider
+        /// (resolved through ColliderRegistry, like the forward sensor, so nothing else counts:
+        /// not the road, not a prop, not a pedestrian). Used before a kinematic car goes back to
+        /// dynamic; see SetPhysicsSimulated.
+        /// </summary>
+        private bool OverlapsAnotherCar()
+        {
+            if (!TryGetOwnBox(rb.position, rb.rotation, out Vector3 center, out Vector3 halfExtents, out Quaternion boxRotation))
+                return false;
+
+            int count = Physics.OverlapBoxNonAlloc(center, halfExtents, overlaps, boxRotation, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                if (ColliderRegistry.TryGetValue(overlaps[i].GetEntityId(), out CarAgent other) && other != this)
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// This car's own collider as a box placed at <paramref name="position"/> with
+        /// <paramref name="rotation"/>, for the overlap checks above: it starts
+        /// VehicleRoomCheckFloorClearance above <paramref name="position"/>'s height, so the road,
+        /// sidewalk and kerb under the car never count, and is shrunk by a few centimetres on each
+        /// side so a body merely touching it doesn't either. False without a collider (or with one
+        /// too flat to leave anything above the clearance).
+        /// </summary>
+        private bool TryGetOwnBox(Vector3 position, Quaternion rotation, out Vector3 center, out Vector3 halfExtents, out Quaternion boxRotation)
+        {
             const float skin = 0.05f;
-            Vector3 center;
-            Vector3 halfExtents;
-            Quaternion boxRotation = rotation;
+            boxRotation = rotation;
             if (ownCollider is BoxCollider box)
             {
                 Vector3 scale = transform.lossyScale;
@@ -988,28 +1070,34 @@ namespace CityGenerator.Runtime
             }
             else
             {
-                return true;
+                center = position;
+                halfExtents = Vector3.zero;
+                return false;
             }
 
             float top = center.y + halfExtents.y;
             float bottom = Mathf.Max(center.y - halfExtents.y, position.y + VehicleRoomCheckFloorClearance);
             if (top <= bottom)
-                return true;
+                return false;
 
             center.y = (top + bottom) * 0.5f;
             halfExtents.y = (top - bottom) * 0.5f;
             halfExtents.x = Mathf.Max(0.01f, halfExtents.x - skin);
             halfExtents.z = Mathf.Max(0.01f, halfExtents.z - skin);
-
-            int count = Physics.OverlapBoxNonAlloc(center, halfExtents, overlaps, boxRotation, ~0, QueryTriggerInteraction.Ignore);
-            for (int i = 0; i < count; i++)
-            {
-                Collider hit = overlaps[i];
-                if (hit == ownCollider || (hit.attachedRigidbody != null && hit.attachedRigidbody == rb))
-                    continue;
-                return false;
-            }
             return true;
+        }
+
+        /// <summary>Length of this car along its heading: its BoxCollider's, else its collider's widest horizontal extent.</summary>
+        private float OwnLength()
+        {
+            if (ownCollider is BoxCollider box)
+                return box.size.z * Mathf.Abs(transform.lossyScale.z);
+            if (ownCollider != null)
+            {
+                Vector3 size = ownCollider.bounds.size;
+                return Mathf.Max(size.x, size.z);
+            }
+            return 0f;
         }
 
         /// <summary>

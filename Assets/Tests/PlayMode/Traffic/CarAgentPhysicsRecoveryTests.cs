@@ -26,6 +26,7 @@ namespace CityGenerator.Tests.PlayMode.Traffic
         private GameObject pedestrianGo;
         private GameObject groundGo;
         private GameObject pusherGo;
+        private GameObject otherCarGo;
         private float previousTimeScale;
 
         [SetUp]
@@ -45,6 +46,7 @@ namespace CityGenerator.Tests.PlayMode.Traffic
             if (pedestrianNetworkGo != null) Object.Destroy(pedestrianNetworkGo);
             if (groundGo != null) Object.Destroy(groundGo);
             if (pusherGo != null) Object.Destroy(pusherGo);
+            if (otherCarGo != null) Object.Destroy(otherCarGo);
             if (networkGo != null) Object.Destroy(networkGo);
         }
 
@@ -488,11 +490,13 @@ namespace CityGenerator.Tests.PlayMode.Traffic
             BuildGround(carGo.transform.position);
 
             // A static block 1.5 m tall under the car (a prop, or the roof of a car that is not
-            // going anywhere): dropping the car to road height would bury it inside the block.
+            // going anywhere): dropping the car to road height would bury it inside the block. Long
+            // enough along the lane that none of the spots TryReattach also tries behind and ahead
+            // of the car is free either.
             var block = new GameObject("Block");
             pusherGo = block; // cleaned up by TearDown
             block.transform.position = carGo.transform.position + Vector3.down * 0.55f + Vector3.up * 0.75f;
-            block.AddComponent<BoxCollider>().size = new Vector3(4f, 1.5f, 4f);
+            block.AddComponent<BoxCollider>().size = new Vector3(4f, 1.5f, 30f);
             yield return null;
 
             ForceRecovering(agent);
@@ -518,6 +522,83 @@ namespace CityGenerator.Tests.PlayMode.Traffic
 
             Assert.AreEqual("Driving", PhysicsStateName(agent), "With nothing below it but the road, the car must re-attach.");
             Assert.AreEqual(0f, height[0], 0.01f, "And it must re-attach at road height.");
+        }
+
+        [UnityTest]
+        public IEnumerator Recovering_RidingOnACarThatKeepsDriving_ReattachesBehindIt()
+        {
+            Time.captureDeltaTime = 1f / 60f;
+            (_, CarAgent agent) = BuildDrivingCar(new Vector3(-8000f, 0f, 8000f));
+            BuildGround(carGo.transform.position);
+
+            // A car knocked onto the roof of a car that keeps driving rides along with it: the road
+            // right under it is never free, and it waited there for room for good. The carrier is a
+            // kinematic body driven forwards, as a Driving car is.
+            var carrier = new GameObject("Carrier");
+            pusherGo = carrier; // cleaned up by TearDown
+            carrier.transform.position = carGo.transform.position + Vector3.down * 0.55f + Vector3.up * 0.75f;
+            var carrierBody = carrier.AddComponent<Rigidbody>();
+            carrierBody.isKinematic = true;
+            carrier.AddComponent<BoxCollider>().size = new Vector3(2f, 1.5f, 4f);
+            yield return null;
+
+            ForceRecovering(agent);
+            Rigidbody rb = agent.GetComponent<Rigidbody>();
+            Vector3 onTop = carGo.transform.position + Vector3.up * 1.55f;
+            rb.position = onTop;
+            agent.transform.position = onTop;
+
+            // Just short of the maximum Recovering duration (8 s): only that cap re-attaches a car
+            // that is not on the road.
+            Time.timeScale = 8f;
+            float start = Time.time;
+            float until = start + 20f;
+            bool rodeOnTop = false;
+            while (PhysicsStateName(agent) == "Recovering" && Time.time < until)
+            {
+                carrierBody.MovePosition(carrierBody.position + Vector3.forward * (1f * Time.fixedDeltaTime));
+                yield return new WaitForFixedUpdate();
+                if (rb.position.y > 0.9f && Time.time - start > 7.5f)
+                    rodeOnTop = true;
+            }
+
+            Assert.IsTrue(rodeOnTop, "Setup sanity: the car must still be riding on the carrier past the maximum Recovering duration, or this test proves nothing.");
+            Assert.AreEqual("Driving", PhysicsStateName(agent), "A car riding on another car must find room on the road and re-attach.");
+            Assert.AreEqual(0f, rb.position.y, 0.01f, "It must re-attach at road height.");
+            float gap = Mathf.Abs(rb.position.z - carrierBody.position.z);
+            Assert.Greater(gap, 2.45f, "It must re-attach clear of the car that carried it, never inside it.");
+        }
+
+        [UnityTest]
+        public IEnumerator PhysicsLod_KeepsAKinematicCarKinematic_WhileItOverlapsAnotherCar()
+        {
+            (TrafficNetwork network, CarAgent agent) = BuildDrivingCar(new Vector3(-9000f, 0f, 9000f));
+            BuildGround(carGo.transform.position);
+            yield return null;
+            agent.SetPhysicsSimulated(false);
+
+            // Kinematic cars pass through each other; a second one half inside the first, also
+            // kinematic, as two far cars in a queue can end up.
+            otherCarGo = new GameObject("OtherCar");
+            otherCarGo.transform.position = carGo.transform.position + Vector3.forward * 0.5f;
+            otherCarGo.SetActive(false);
+            var otherBody = otherCarGo.AddComponent<Rigidbody>();
+            otherBody.useGravity = false;
+            otherBody.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
+            otherCarGo.AddComponent<BoxCollider>();
+            CarAgent other = otherCarGo.AddComponent<CarAgent>();
+            SetField(other, "network", network);
+            otherCarGo.SetActive(true);
+            other.SetPhysicsSimulated(false);
+            Physics.SyncTransforms();
+
+            // Waking up inside the other car, the solver pushed it out upwards, onto its roof.
+            agent.SetPhysicsSimulated(true);
+            Assert.IsFalse(agent.IsPhysicsSimulated, "A car overlapping another car must stay kinematic.");
+
+            otherCarGo.SetActive(false);
+            agent.SetPhysicsSimulated(true);
+            Assert.IsTrue(agent.IsPhysicsSimulated, "With the overlap gone, the car must go back to dynamic.");
         }
     }
 }
