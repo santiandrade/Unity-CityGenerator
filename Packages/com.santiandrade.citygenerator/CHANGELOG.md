@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.11.2] - 2026-12-15
+
+### Fixed
+
+- With **Enable Physics** on, a traffic car could end up riding on the roof of another traffic car
+  that kept driving, and stay up there. A knocked car stuck above the road now also looks for room
+  one or two car lengths behind or ahead of it, and drops back to the road there. A distant car
+  switching back to full physics while overlapping another car is no longer thrown onto its roof:
+  it waits until the two have pulled apart.
+
 ## [3.11.1] - 2026-12-06
 
 ### Fixed
