@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.12.0] - 2026-12-23
+
 ### Added
 
 - **Street Furniture**: optional extra pieces for the kerbs, the zebra crossings and the plazas,
