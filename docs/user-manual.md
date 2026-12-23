@@ -285,6 +285,8 @@ Content placed in the blocks you marked as plazas in the grid preview.
 | **Centerpiece Prefab** | Optional. Placed in the middle of every plaza block (the demo uses a fountain). |
 | **Lawn Prefab (if any plaza block is selected)** | Lawn slab tiling a plaza block. Required as soon as at least one plaza block exists. |
 | **Bench Prefab** | Optional. Placed around each plaza's lawn quadrants. |
+| **Centerpiece / Lawn / Bench Variants** | Optional alternatives to the prefabs above. Each plaza picks one of them, or the main prefab. |
+| **Vegetation Prefabs** / **Vegetation Density** | Optional trees and plants of the plazas' own, with their own density. With no prefabs, plazas use the Vegetation card's. |
 
 Plaza blocks also get vegetation (see [4.7](#47-vegetation)) and, if configured, their own
 positional audio source (see [section 9](#9-audio-tab)).
@@ -368,6 +370,34 @@ Street furniture, plus the traffic light prefabs used by the traffic network.
 | **Lamp Density** | Fraction of the candidate lamp points filled along each block side (there are 3 candidate points per side). |
 | **Bin Prefab** | Optional bin, placed at street corners. |
 | **Bin Density** | Fraction of the candidate corner points that get a bin. |
+| **Lamp Variants** / **Bin Variants** | Optional alternatives to the Lamp/Bin Prefab. Each block picks one of them, or the main prefab, for all its lamps/bins. |
+
+#### Street Furniture
+
+Optional extra pieces for the sidewalks and plazas — phone booths, mailboxes, kiosks, vending
+machines… — that give a city its own character. Click **+ Add Street Furniture** to add an entry.
+
+| Parameter | What it does |
+|---|---|
+| **Prefab** | The piece. Its local +Z faces the street (or the path, inside a plaza). Give it a Collider if pedestrians must walk around it. Keep it under 2 m deep so it stays clear of the pedestrians' path. |
+| **Placement** | **Kerb**: along the edge of every sidewalk, between the lamps. **Crossing**: beside the zebra crossings. **Plaza**: on the grass beside the paths inside the plazas. |
+| **Density** | Fraction of that placement's candidate points that get the piece. It is counted over the whole city, not block by block, so a very low value gives a few pieces scattered around instead of none. |
+| **Districts** | Names of the districts it is confined to, separated by commas. Empty: the whole city. |
+
+A piece is never placed over a building, tree, lamp, bin or another piece, nor along the two sides
+of a corner Custom Place, where its entrance is.
+
+#### Street Spans
+
+Optional decorations hung across the streets: bunting, lanterns, overhead cables. The prefab's
+local X crosses the street, with its pivot on the street's axis at sidewalk height. The street is
+10 m wide, so posts stand a little over 5 m to each side. Everything over the road must be at least
+5.5 m high, and only the posts may have a Collider; both are blocking errors otherwise. Without
+posts (no Collider) the piece simply hangs. **Density** and **Districts** work as above, with two
+candidate points per street stretch between two blocks. Spans are left out of the minimap.
+
+With no variants, furniture or spans, the same seed still generates exactly the same city as
+before; adding them never moves anything else.
 
 ### 4.9 Custom Places
 

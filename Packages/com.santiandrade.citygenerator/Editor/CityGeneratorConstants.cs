@@ -64,6 +64,25 @@ namespace CityGenerator.Editor
         public const float LampEdgeInset = 1f;
         public const int LampPointsPerSide = 3;
 
+        // SPEC 25. Kerb furniture stands between the lamps (0 and +-14.7 m along a side) and closer
+        // to the kerb than the pedestrian ring (PedestrianRingInset), so a piece up to 2 m deep
+        // never reaches the ring. Crossing furniture stands just before the zebra, past the last lamp.
+        public const float KerbFurnitureInset = 1.3f;
+        public static readonly float[] KerbFurnitureOffsets = { -11.9f, -9.2f, -6.2f, -2.4f, 2.4f, 6.2f, 9.2f, 11.9f };
+        public static readonly float[] CrossingFurnitureOffsets = { -17f, 17f };
+        // Beside the cross of paths between the four lawns: distance from the path's axis (the lawn
+        // starts 1 m from it) and from the plaza's centre, clear of the centrepiece and the benches.
+        public const float PlazaFurniturePathOffset = 2.6f;
+        public static readonly float[] PlazaFurnitureDistances = { 9.5f, 13.5f, 17.5f };
+
+        // Spans hang at two points of every street stretch, midway between its lamps.
+        public static readonly float[] StreetSpanOffsets = { -7.6f, 7.6f };
+        public const float StreetSpanMinClearance = 5.5f;
+
+        // Mixed into the seed for everything SPEC 25 adds, so its random stream is separate from the
+        // main one: a city that uses none of it is exactly the city the same seed gave before.
+        public const int DecorationSeedSalt = 0x2D5A1F37;
+
         // Traffic lights stand on the near corner of the sidewalk across the crossing (the far
         // side of the arm, offset sideways like a lane), verified against the reference city:
         // both offsets equal, just past the road's half-width so they never stand on the asphalt.

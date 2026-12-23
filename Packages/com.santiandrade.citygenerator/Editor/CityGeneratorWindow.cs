@@ -78,6 +78,8 @@ namespace CityGenerator.Editor
         private CityGeneratorCard districtsCard;
         private CityGeneratorDistrictList districtList;
         private CityGeneratorCard vegetationCard;
+        private CityGeneratorCard streetFurnitureCard;
+        private CityGeneratorCard streetSpansCard;
         private CityGeneratorCard trafficCard;
         private CityGeneratorCard physicsCard;
         private CityGeneratorCard vehiclesCard;
@@ -793,6 +795,11 @@ namespace CityGenerator.Editor
             AddRequiredField(card.ContentContainer, "plaza.lawnPrefab", "Lawn Prefab (if any plaza block is selected)",
                 () => FindProperty("general.plazaCells").arraySize > 0);
             card.ContentContainer.Add(CreateField("plaza.benchPrefab"));
+            AddPrefabGrid(card.ContentContainer, "plaza.centerpieceVariants", "Centerpiece Variants");
+            AddPrefabGrid(card.ContentContainer, "plaza.lawnVariants", "Lawn Variants");
+            AddPrefabGrid(card.ContentContainer, "plaza.benchVariants", "Bench Variants");
+            AddPrefabGrid(card.ContentContainer, "plaza.vegetationPrefabs", "Vegetation Prefabs (empty: same as the streets)");
+            card.ContentContainer.Add(CreateField("plaza.vegetationDensity"));
         }
 
         private void BuildBuildingsCard(VisualElement parent)
@@ -918,6 +925,32 @@ namespace CityGenerator.Editor
             card.ContentContainer.Add(CreateField("props.lampDensity"));
             card.ContentContainer.Add(CreateField("props.binPrefab"));
             card.ContentContainer.Add(CreateField("props.binDensity"));
+            AddPrefabGrid(card.ContentContainer, "props.lampVariants", "Lamp Variants");
+            AddPrefabGrid(card.ContentContainer, "props.binVariants", "Bin Variants");
+
+            streetFurnitureCard = AddCard(parent, "streetFurniture", "Street Furniture", "d_Prefab Icon", defaultExpanded: false, TabCity);
+            var furnitureList = new CityGeneratorStreetDecorationList("Street Furniture", hasPlacement: true, RefreshDynamicUi);
+            furnitureList.Bind(FindProperty("props.furniture"));
+            streetFurnitureCard.ContentContainer.Add(furnitureList);
+            RegisterCardPathAlias("props.furniture", streetFurnitureCard, TabCity);
+
+            streetSpansCard = AddCard(parent, "streetSpans", "Street Spans", "d_Prefab Icon", defaultExpanded: false, TabCity);
+            var spanList = new CityGeneratorStreetDecorationList("Street Span", hasPlacement: false, RefreshDynamicUi);
+            spanList.Bind(FindProperty("props.spans"));
+            streetSpansCard.ContentContainer.Add(spanList);
+            RegisterCardPathAlias("props.spans", streetSpansCard, TabCity);
+        }
+
+        // An optional list of prefabs inside a card, under its own caption.
+        private void AddPrefabGrid(VisualElement parent, string relativePath, string label)
+        {
+            SerializedProperty property = FindProperty(relativePath);
+            var caption = new Label(label) { tooltip = property.tooltip };
+            caption.AddToClassList("cg-field-row");
+            parent.Add(caption);
+            var grid = new CityGeneratorPrefabGrid(RefreshDynamicUi);
+            grid.Bind(property);
+            parent.Add(grid);
         }
 
         private void BuildDayNightCard(VisualElement parent)
@@ -1207,6 +1240,8 @@ namespace CityGenerator.Editor
 
             generalCard.SetBadge(useCustomGrid ? $"{customBlockCount} blocks (custom)" : $"{gridWidth} x {gridHeight}");
             buildingsCard.SetBadge($"{FindProperty("buildingPrefabs").arraySize} prefabs");
+            streetFurnitureCard.SetBadge($"{FindProperty("props.furniture").arraySize} entries");
+            streetSpansCard.SetBadge($"{FindProperty("props.spans").arraySize} entries");
             vegetationCard.SetBadge($"{FindProperty("vegetation.prefabs").arraySize} prefabs");
             trafficCard.SetBadge(FindProperty("general.includeTraffic").boolValue ? $"{vehicleCount} vehicles" : "Disabled");
             physicsCard.SetBadge(FindProperty("general.enablePhysics").boolValue ? "Enabled" : "Disabled");
@@ -1750,7 +1785,7 @@ namespace CityGenerator.Editor
                 return;
             }
 
-            int propsTotal = summary.lampCount + summary.binCount;
+            int propsTotal = summary.lampCount + summary.binCount + summary.furnitureCount + summary.spanCount;
             int vegetationTotal = summary.plazaSolidCount + summary.streetTreeCount;
             var stats = new Label(
                 $"{scenePath}\n{summary.blockCount} blocks · {summary.buildingCount} buildings · " +
@@ -1778,12 +1813,12 @@ namespace CityGenerator.Editor
 
         private static void LogSummary(string scenePath, CityBuildSummary summary)
         {
-            int propsTotal = summary.lampCount + summary.binCount;
+            int propsTotal = summary.lampCount + summary.binCount + summary.furnitureCount + summary.spanCount;
             int vegetationTotal = summary.plazaSolidCount + summary.streetTreeCount;
 
             Debug.Log(
                 $"[City Generator] Built '{scenePath}': {summary.blockCount} blocks, {summary.buildingCount} buildings, " +
-                $"{propsTotal} props (lamps {summary.lampCount}, bins {summary.binCount}), " +
+                $"{propsTotal} props (lamps {summary.lampCount}, bins {summary.binCount}, furniture {summary.furnitureCount}, spans {summary.spanCount}), " +
                 $"{vegetationTotal} vegetation instances, {summary.trafficLightCount} traffic lights, " +
                 $"{summary.vehicleCount} vehicles, {summary.pedestrianCount} pedestrians.");
         }

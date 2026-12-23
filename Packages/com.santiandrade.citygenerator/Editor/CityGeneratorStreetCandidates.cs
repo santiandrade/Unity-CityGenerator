@@ -70,6 +70,48 @@ namespace CityGenerator.Editor
             }
         }
 
+        /// <summary>
+        /// SPEC 25: points at the given offsets along each of the 4 sides, <paramref name="edgeInset"/>
+        /// in from the block's edge and facing the street. Offsets are metres from the side's middle.
+        /// </summary>
+        public static List<PlacementCandidate> KerbCandidates(Vector3 blockCenter, IReadOnlyList<float> offsets, float edgeInset)
+        {
+            float edgeDistance = CityGeneratorConstants.BlockSize / 2f - edgeInset;
+            var candidates = new List<PlacementCandidate>();
+            foreach (Vector3 outward in new[] { Vector3.forward, Vector3.back, Vector3.right, Vector3.left })
+            {
+                Vector3 along = new(outward.z, 0f, -outward.x);
+                Quaternion rotation = Quaternion.LookRotation(outward, Vector3.up);
+                foreach (float offset in offsets)
+                {
+                    Vector3 position = blockCenter + outward * edgeDistance + along * offset;
+                    position.y = CityGeneratorConstants.GroundDatumY;
+                    candidates.Add(new PlacementCandidate(position, rotation));
+                }
+            }
+            return candidates;
+        }
+
+        /// <summary>SPEC 25: points at both sides of the four paths of a plaza, facing the path.</summary>
+        public static List<PlacementCandidate> PlazaPathCandidates(Vector3 blockCenter)
+        {
+            var candidates = new List<PlacementCandidate>();
+            foreach (Vector3 arm in new[] { Vector3.forward, Vector3.back, Vector3.right, Vector3.left })
+            {
+                Vector3 side = new(arm.z, 0f, -arm.x);
+                foreach (float distance in CityGeneratorConstants.PlazaFurnitureDistances)
+                {
+                    for (int sign = -1; sign <= 1; sign += 2)
+                    {
+                        Vector3 position = blockCenter + arm * distance + side * (sign * CityGeneratorConstants.PlazaFurniturePathOffset);
+                        position.y = CityGeneratorConstants.GroundDatumY;
+                        candidates.Add(new PlacementCandidate(position, Quaternion.LookRotation(side * -sign, Vector3.up)));
+                    }
+                }
+            }
+            return candidates;
+        }
+
         private static PlacementCandidate MakeCorner(Vector3 blockCenter, float x, float z)
         {
             Vector3 position = blockCenter + new Vector3(x, CityGeneratorConstants.GroundDatumY, z);

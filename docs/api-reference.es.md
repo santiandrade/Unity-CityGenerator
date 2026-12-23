@@ -96,6 +96,8 @@ sistema aparte).
 | `LampCount` | Número de farolas generadas. |
 | `BinCount` | Número de papeleras generadas. |
 | `StreetTreeCount` | Número de árboles de calle generados. |
+| `StreetFurnitureCount` | Número de piezas de mobiliario urbano generadas. |
+| `StreetSpanCount` | Número de adornos sobre la calle generados. |
 | `TrafficLightCount` | Número de semáforos generados (se generan en cada intersección de 4 vías, independientemente de si el tráfico está habilitado). |
 | `IsSeeded` | `true` si esta ciudad se generó con Custom Seed. |
 | `Seed` | La semilla usada, o `0` cuando `IsSeeded` es `false`. |

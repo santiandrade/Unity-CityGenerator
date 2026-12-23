@@ -92,6 +92,10 @@ namespace CityGenerator.Editor
             AppendAssignment(sb, "settings.plaza.centerpiecePrefab", BuildGameObjectExpr(settings.plaza.centerpiecePrefab, warnings, "Plaza > Centerpiece Prefab"));
             AppendAssignment(sb, "settings.plaza.lawnPrefab", BuildGameObjectExpr(settings.plaza.lawnPrefab, warnings, "Plaza > Lawn Prefab"));
             AppendAssignment(sb, "settings.plaza.benchPrefab", BuildGameObjectExpr(settings.plaza.benchPrefab, warnings, "Plaza > Bench Prefab"));
+            AppendGameObjectList(sb, "settings.plaza.centerpieceVariants", settings.plaza.centerpieceVariants, warnings, "Plaza > Centerpiece Variants");
+            AppendGameObjectList(sb, "settings.plaza.lawnVariants", settings.plaza.lawnVariants, warnings, "Plaza > Lawn Variants");
+            AppendGameObjectList(sb, "settings.plaza.benchVariants", settings.plaza.benchVariants, warnings, "Plaza > Bench Variants");
+            AppendGameObjectList(sb, "settings.plaza.vegetationPrefabs", settings.plaza.vegetationPrefabs, warnings, "Plaza > Vegetation Prefabs");
             sb.AppendLine();
 
             AppendGameObjectList(sb, "settings.buildingPrefabs", settings.buildingPrefabs, warnings, "Buildings");
@@ -119,6 +123,10 @@ namespace CityGenerator.Editor
             AppendAssignment(sb, "settings.props.leftTrafficLightPrefab", BuildGameObjectExpr(settings.props.leftTrafficLightPrefab, warnings, "Props > Left Traffic Light Prefab"));
             AppendAssignment(sb, "settings.props.lampPrefab", BuildGameObjectExpr(settings.props.lampPrefab, warnings, "Props > Lamp Prefab"));
             AppendAssignment(sb, "settings.props.binPrefab", BuildGameObjectExpr(settings.props.binPrefab, warnings, "Props > Bin Prefab"));
+            AppendGameObjectList(sb, "settings.props.lampVariants", settings.props.lampVariants, warnings, "Props > Lamp Variants");
+            AppendGameObjectList(sb, "settings.props.binVariants", settings.props.binVariants, warnings, "Props > Bin Variants");
+            AppendFurnitureList(sb, settings.props.furniture, warnings);
+            AppendSpansList(sb, settings.props.spans, warnings);
             sb.AppendLine();
 
             AppendAssignment(sb, "settings.vehiclePhysics.physicMaterial", BuildPhysicsMaterialExpr(settings.vehiclePhysics.physicMaterial, warnings, "Physics > Physic Material"));
@@ -223,6 +231,35 @@ namespace CityGenerator.Editor
         // Unlike the Custom Places/Pedestrians lists, an entry is kept even when none of its
         // prefabs resolve: name and cells are user data worth preserving on their own, and the
         // validator already flags a district with no usable prefab.
+        private static void AppendFurnitureList(StringBuilder sb, List<StreetFurnitureEntry> entries, List<string> warnings)
+        {
+            sb.AppendLine("            settings.props.furniture = new List<StreetFurnitureEntry>");
+            sb.AppendLine("            {");
+            foreach (StreetFurnitureEntry entry in entries)
+            {
+                string expression = BuildGameObjectExpr(entry.prefab, warnings, "Props > Street Furniture");
+                if (expression != null)
+                    sb.AppendLine($"                new() {{ prefab = {expression}, placement = StreetFurniturePlacement.{entry.placement}, density = {FormatFloat(entry.density)}f, districts = {BuildNameList(entry.districts)} }},");
+            }
+            sb.AppendLine("            };");
+        }
+
+        private static void AppendSpansList(StringBuilder sb, List<StreetSpanEntry> entries, List<string> warnings)
+        {
+            sb.AppendLine("            settings.props.spans = new List<StreetSpanEntry>");
+            sb.AppendLine("            {");
+            foreach (StreetSpanEntry entry in entries)
+            {
+                string expression = BuildGameObjectExpr(entry.prefab, warnings, "Props > Street Spans");
+                if (expression != null)
+                    sb.AppendLine($"                new() {{ prefab = {expression}, density = {FormatFloat(entry.density)}f, districts = {BuildNameList(entry.districts)} }},");
+            }
+            sb.AppendLine("            };");
+        }
+
+        private static string BuildNameList(List<string> names)
+            => names.Count == 0 ? "new List<string>()" : "new List<string> { " + string.Join(", ", names.ConvertAll(name => $"\"{Escape(name ?? string.Empty)}\"")) + " }";
+
         private static void AppendDistrictsList(StringBuilder sb, List<DistrictEntry> districts, List<string> warnings)
         {
             sb.AppendLine("            settings.districts = new List<DistrictEntry>");
@@ -398,7 +435,8 @@ namespace CityGenerator.Editor
             source = ReplaceField(source, "pedestrianCount", settings.general.pedestrianCount.ToString(CultureInfo.InvariantCulture));
             source = ReplaceField(source, "useCustomSeed", settings.general.useCustomSeed ? "true" : "false");
             source = ReplaceField(source, "seed", settings.general.seed.ToString(CultureInfo.InvariantCulture));
-            source = ReplaceField(source, "density", FormatFloat(settings.vegetation.density) + "f");
+            source = ReplaceFieldInScope(source, "class VegetationSettings", "density", FormatFloat(settings.vegetation.density) + "f");
+            source = ReplaceField(source, "vegetationDensity", FormatFloat(settings.plaza.vegetationDensity) + "f");
             source = ReplaceEnumField(source, nameof(TrafficLightSide), "trafficLightSide", settings.props.trafficLightSide.ToString());
             source = ReplaceField(source, "lampDensity", FormatFloat(settings.props.lampDensity) + "f");
             source = ReplaceField(source, "binDensity", FormatFloat(settings.props.binDensity) + "f");
