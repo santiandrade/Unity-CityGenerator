@@ -58,6 +58,8 @@ namespace CityGenerator.Runtime
         public int LampCount => info != null ? info.lampCount : 0;
         public int BinCount => info != null ? info.binCount : 0;
         public int StreetTreeCount => info != null ? info.streetTreeCount : 0;
+        public int StreetFurnitureCount => info != null ? info.furnitureCount : 0;
+        public int StreetSpanCount => info != null ? info.spanCount : 0;
         public int TrafficLightCount => info != null ? info.trafficLightCount : 0;
         public bool IsSeeded => info != null && info.useCustomSeed;
         public int Seed => info != null ? info.seed : 0;

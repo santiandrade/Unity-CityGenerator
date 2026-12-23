@@ -92,6 +92,8 @@ its own module, since conceptually it's about the current city, not a separate s
 | `LampCount` | Number of generated street lamps. |
 | `BinCount` | Number of generated bins. |
 | `StreetTreeCount` | Number of generated street trees. |
+| `StreetFurnitureCount` | Number of generated street furniture pieces. |
+| `StreetSpanCount` | Number of generated decorations hung across the streets. |
 | `TrafficLightCount` | Number of generated traffic lights (generated at every 4-way intersection regardless of whether traffic itself is enabled). |
 | `IsSeeded` | `true` if this city was generated with a Custom Seed. |
 | `Seed` | The seed used, or `0` when `IsSeeded` is `false`. |

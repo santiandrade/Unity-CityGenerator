@@ -139,8 +139,11 @@ namespace CityGenerator.Editor
             // rendered before.
             Transform vehiclesGroup = cityRoot.Find("Vehicles");
             Transform pedestriansGroup = cityRoot.Find("Pedestrians");
+            // SPEC 25: a span hangs over the street, where it would hide the road it crosses.
+            Transform spansGroup = cityRoot.Find("StreetSpans");
             bool vehiclesWereActive = vehiclesGroup != null && vehiclesGroup.gameObject.activeSelf;
             bool pedestriansWereActive = pedestriansGroup != null && pedestriansGroup.gameObject.activeSelf;
+            bool spansWereActive = spansGroup != null && spansGroup.gameObject.activeSelf;
 
             // See the class remarks: rather than hiding every other pre-existing root (unreliable —
             // a manual Camera.Render() doesn't pick up a same-call change to an already-rendered
@@ -173,6 +176,8 @@ namespace CityGenerator.Editor
                     vehiclesGroup.gameObject.SetActive(false);
                 if (pedestriansGroup != null)
                     pedestriansGroup.gameObject.SetActive(false);
+                if (spansGroup != null)
+                    spansGroup.gameObject.SetActive(false);
                 cityRoot.position = originalPosition + isolationOffset;
 
                 neutralLightGO.transform.rotation = NeutralSnapshotLightRotation;
@@ -195,6 +200,8 @@ namespace CityGenerator.Editor
                     vehiclesGroup.gameObject.SetActive(vehiclesWereActive);
                 if (pedestriansGroup != null)
                     pedestriansGroup.gameObject.SetActive(pedestriansWereActive);
+                if (spansGroup != null)
+                    spansGroup.gameObject.SetActive(spansWereActive);
             }
 
             var data = cityRoot.GetComponent<MinimapData>();

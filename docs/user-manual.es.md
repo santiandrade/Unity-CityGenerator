@@ -289,6 +289,8 @@ Contenido colocado en las manzanas que marcaste como plaza.
 | **Centerpiece Prefab** | Opcional. Se coloca en el centro de cada plaza (la demo usa una fuente). |
 | **Lawn Prefab (if any plaza block is selected)** | Losa de césped que tesela la manzana-plaza. Obligatorio en cuanto existe al menos una plaza. |
 | **Bench Prefab** | Opcional. Se coloca alrededor de los cuadrantes de césped de cada plaza. |
+| **Centerpiece / Lawn / Bench Variants** | Alternativas opcionales a los prefabs anteriores. Cada plaza elige una de ellas, o el prefab principal. |
+| **Vegetation Prefabs** / **Vegetation Density** | Árboles y plantas propios de las plazas, opcionales, con su propia densidad. Sin prefabs, las plazas usan los de la card Vegetation. |
 
 Las plazas también reciben vegetación (ver [4.7](#47-vegetation)) y, si lo configuras, su
 propia fuente de audio posicional (ver [sección 9](#9-pestaña-audio)).
@@ -377,6 +379,36 @@ Mobiliario urbano, más los prefabs de semáforo que usa la red de tráfico.
 | **Lamp Density** | Fracción de los puntos candidatos de farola ocupados en cada lado de manzana (hay 3 candidatos por lado). |
 | **Bin Prefab** | Papelera opcional, colocada en las esquinas. |
 | **Bin Density** | Fracción de las esquinas candidatas que reciben papelera. |
+| **Lamp Variants** / **Bin Variants** | Alternativas opcionales al Lamp/Bin Prefab. Cada manzana elige una de ellas, o el prefab principal, para todas sus farolas/papeleras. |
+
+#### Street Furniture
+
+Piezas extra opcionales para las aceras y las plazas (cabinas, buzones, quioscos, máquinas
+expendedoras…) que dan carácter propio a una ciudad. Pulsa **+ Add Street Furniture** para añadir
+una entrada.
+
+| Parámetro | Qué hace |
+|---|---|
+| **Prefab** | La pieza. Su +Z local mira a la calle (o al camino, dentro de una plaza). Ponle un Collider si los peatones deben rodearla. Que no pase de 2 m de fondo, para no invadir el paso de los peatones. |
+| **Placement** | **Kerb**: en el borde de todas las aceras, entre las farolas. **Crossing**: junto a los pasos de cebra. **Plaza**: en el césped, junto a los caminos de las plazas. |
+| **Density** | Fracción de los puntos candidatos de esa posición que reciben la pieza. Se cuenta sobre toda la ciudad, no manzana a manzana, así que un valor muy bajo da unas pocas piezas repartidas en vez de ninguna. |
+| **Districts** | Nombres de los barrios a los que se limita, separados por comas. Vacío: toda la ciudad. |
+
+Una pieza nunca se coloca sobre un edificio, árbol, farola, papelera u otra pieza, ni en los dos
+lados de un Custom Place de esquina, donde está su entrada.
+
+#### Street Spans
+
+Adornos opcionales colgados sobre las calles: banderines, farolillos, cables. El X local del
+prefab cruza la calle, con el pivote en el eje de la calle a la altura de la acera. La calle mide
+10 m de ancho, así que los postes van a algo más de 5 m a cada lado. Todo lo que quede sobre la
+calzada debe estar al menos a 5,5 m de altura, y solo los postes pueden llevar Collider; si no, son
+errores bloqueantes. Sin postes (sin Collider), la pieza simplemente cuelga. **Density** y
+**Districts** funcionan como arriba, con dos puntos candidatos por tramo de calle entre dos
+manzanas. Estos adornos no salen en el minimapa.
+
+Sin variantes, mobiliario ni adornos, la misma seed sigue generando exactamente la misma ciudad que
+antes; añadirlos nunca mueve nada más.
 
 ### 4.9 Custom Places
 

@@ -49,6 +49,12 @@ namespace CityGenerator.Editor
         }
 
         /// <summary>
+        /// SPEC 25: overrides the rect an instance is measured by, for one whose footprint on the
+        /// ground is not its Renderers' (a street span only stands on its posts).
+        /// </summary>
+        public void SetRect(GameObject instance, Rect rect) => rects[instance] = rect;
+
+        /// <summary>
         /// Inserts every obstacle appended to <paramref name="obstacles"/> since the last call into
         /// the spatial hash. Cheap to call before every overlap check: since obstacles are only
         /// ever appended (never removed/reordered) across a whole generation run, this only ever

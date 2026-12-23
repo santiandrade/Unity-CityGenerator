@@ -18,9 +18,13 @@ namespace CityGenerator.Editor
         public readonly int vehicleCount;
         public readonly int pedestrianCount;
         public readonly Vector3 playerSpawnPosition;
+        public readonly int furnitureCount;
+        public readonly int spanCount;
 
-        public CityBuildSummary(int blockCount, int buildingCount, int plazaSolidCount, int lampCount, int binCount, int streetTreeCount, int trafficLightCount, int vehicleCount, int pedestrianCount, Vector3 playerSpawnPosition)
+        public CityBuildSummary(int blockCount, int buildingCount, int plazaSolidCount, int lampCount, int binCount, int streetTreeCount, int trafficLightCount, int vehicleCount, int pedestrianCount, Vector3 playerSpawnPosition, int furnitureCount = 0, int spanCount = 0)
         {
+            this.furnitureCount = furnitureCount;
+            this.spanCount = spanCount;
             this.blockCount = blockCount;
             this.buildingCount = buildingCount;
             this.plazaSolidCount = plazaSolidCount;
@@ -75,6 +79,11 @@ namespace CityGenerator.Editor
             var random = settings.general.useCustomSeed
                 ? new System.Random(settings.general.seed)
                 : new System.Random();
+            // SPEC 25: everything it adds draws from its own stream, so a city that uses none of it
+            // comes out exactly as the same seed gave it before.
+            var decorationRandom = settings.general.useCustomSeed
+                ? new System.Random(settings.general.seed ^ CityGeneratorConstants.DecorationSeedSalt)
+                : new System.Random();
             int gridWidth = settings.general.gridWidth;
             int gridHeight = settings.general.gridHeight;
 
@@ -89,6 +98,8 @@ namespace CityGenerator.Editor
             Transform plaza = GetOrCreateGroup(cityRoot, "Plaza");
             Transform trees = GetOrCreateGroup(cityRoot, "Trees");
             Transform props = GetOrCreateGroup(cityRoot, "Props");
+            Transform furniture = GetOrCreateGroup(cityRoot, "StreetFurniture");
+            Transform spans = GetOrCreateGroup(cityRoot, "StreetSpans");
             Transform vehicles = GetOrCreateGroup(cityRoot, "Vehicles");
             Transform trafficNetworkGroup = GetOrCreateGroup(cityRoot, "TrafficNetwork");
             Transform pedestrians = GetOrCreateGroup(cityRoot, "Pedestrians");
@@ -136,18 +147,23 @@ namespace CityGenerator.Editor
             playerAvoidObstacles.AddRange(builtBuildings);
 
             Report("Plazas", 0.35f);
-            List<GameObject> plazaSolids = CityGeneratorPlazaBuilder.BuildPlazas(settings.plaza, settings.vegetation, settings.audio.plazaAudio, plaza, trees, blocks, random, cache, out List<GameObject> plazaLawns);
+            List<GameObject> plazaSolids = CityGeneratorPlazaBuilder.BuildPlazas(settings.plaza, settings.vegetation, settings.audio.plazaAudio, plaza, trees, blocks, random, cache, out List<GameObject> plazaLawns, decorationRandom);
             obstacles.AddRange(plazaSolids);
             obstacles.AddRange(plazaLawns);
             playerAvoidObstacles.AddRange(plazaSolids);
 
             Report("Street furniture", 0.45f);
-            List<GameObject> lamps = CityGeneratorStreetPropsBuilder.BuildLamps(settings.props.lampPrefab, settings.props.lampDensity, streetLights, blocks, random, obstacles, cache);
-            List<GameObject> bins = CityGeneratorStreetPropsBuilder.BuildBins(settings.props.binPrefab, settings.props.binDensity, props, blocks, random, obstacles, cache);
+            List<GameObject> lamps = CityGeneratorStreetPropsBuilder.BuildLamps(settings.props.lampPrefab, settings.props.lampDensity, streetLights, blocks, random, obstacles, cache, settings.props.lampVariants, decorationRandom);
+            List<GameObject> bins = CityGeneratorStreetPropsBuilder.BuildBins(settings.props.binPrefab, settings.props.binDensity, props, blocks, random, obstacles, cache, settings.props.binVariants, decorationRandom);
             List<GameObject> streetTrees = CityGeneratorStreetPropsBuilder.BuildStreetVegetation(settings.vegetation, trees, blocks, random, obstacles, cache);
             playerAvoidObstacles.AddRange(lamps);
             playerAvoidObstacles.AddRange(bins);
             playerAvoidObstacles.AddRange(streetTrees);
+
+            // Last of the static content, so the lamps, bins and trees above stay where they were.
+            List<GameObject> builtSpans = CityGeneratorStreetFurnitureBuilder.BuildSpans(settings.props.spans, settings.districts, spans, blocks, reservedSlots, decorationRandom, obstacles, cache);
+            List<GameObject> builtFurniture = CityGeneratorStreetFurnitureBuilder.BuildFurniture(settings.props.furniture, settings.districts, furniture, blocks, reservedSlots, decorationRandom, obstacles, playerAvoidObstacles, cache);
+            playerAvoidObstacles.AddRange(builtFurniture);
 
             Report("Player spawn", 0.55f);
             Vector3 playerSpawnPosition = CityGeneratorPlayerSpawner.FindSpawnPosition(
@@ -270,6 +286,9 @@ namespace CityGenerator.Editor
             MarkStatic(streetLights);
             MarkStatic(props);
             MarkStatic(trafficLights);
+            MarkStatic(furniture);
+            // Cables and bunting hide nothing: as occluders they would only slow the bake down.
+            MarkStatic(spans, StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccludeeStatic);
 
             info.useCustomGrid = settings.general.useCustomGrid;
             info.gridSize = settings.general.useCustomGrid ? ComputeCustomGridBounds(blocks) : new Vector2Int(gridWidth, gridHeight);
@@ -288,6 +307,8 @@ namespace CityGenerator.Editor
             info.binCount = bins.Count;
             info.streetTreeCount = streetTrees.Count;
             info.trafficLightCount = trafficLightInstances.Count;
+            info.furnitureCount = builtFurniture.Count;
+            info.spanCount = builtSpans.Count;
             info.customPedestrianCount = settings.customPedestrians.Count;
 
             info.useCustomSeed = settings.general.useCustomSeed;
@@ -313,7 +334,7 @@ namespace CityGenerator.Editor
                 blocks.Count, builtBuildings.Count, plazaSolids.Count,
                 lamps.Count, bins.Count, streetTrees.Count,
                 trafficLightInstances.Count, vehicleInstances.Count, pedestrianInstances.Count,
-                playerSpawnPosition);
+                playerSpawnPosition, builtFurniture.Count, builtSpans.Count);
         }
 
         public static CityBuildSummary Assemble(CityGeneratorSettings settings, Transform cityRoot)
@@ -378,10 +399,10 @@ namespace CityGenerator.Editor
             return group;
         }
 
-        private static void MarkStatic(Transform group)
+        private static void MarkStatic(Transform group, StaticEditorFlags? flags = null)
         {
             foreach (Transform child in group.GetComponentsInChildren<Transform>(true))
-                GameObjectUtility.SetStaticEditorFlags(child.gameObject, MarkedStaticFlags);
+                GameObjectUtility.SetStaticEditorFlags(child.gameObject, flags ?? MarkedStaticFlags);
         }
     }
 }

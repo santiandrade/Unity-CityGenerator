@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Street Furniture**: optional extra pieces for the kerbs, the zebra crossings and the plazas,
+  each with its own density and, optionally, confined to some districts.
+- **Street Spans**: optional decorations hung across the streets (bunting, lanterns, cables), kept
+  above a minimum height and out of the minimap.
+- Optional **variants** of the plaza centerpiece, lawn and bench, and of the lamp and the bin, and
+  optional vegetation of the plazas' own.
+- Runtime API: `StreetFurnitureCount` and `StreetSpanCount`.
+
+A city that uses none of this comes out exactly as the same seed gave it before.
+
 ## [3.11.2] - 2026-12-15
 
 ### Fixed

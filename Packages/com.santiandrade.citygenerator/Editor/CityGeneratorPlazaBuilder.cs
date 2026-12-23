@@ -44,8 +44,18 @@ namespace CityGenerator.Editor
             IReadOnlyList<BlockCell> blocks,
             System.Random random,
             ObstacleCache cache,
-            out List<GameObject> lawnInstances)
+            out List<GameObject> lawnInstances,
+            System.Random variantRandom = null)
         {
+            // SPEC 25: with no variants and no vegetation of their own, plazas are built exactly as
+            // before (PickVariant then consumes no random number).
+            List<GameObject> centerpieces = CityGeneratorStreetPropsBuilder.VariantPool(plazaSettings.centerpiecePrefab, plazaSettings.centerpieceVariants);
+            List<GameObject> lawnPool = CityGeneratorStreetPropsBuilder.VariantPool(plazaSettings.lawnPrefab, plazaSettings.lawnVariants);
+            List<GameObject> benchPool = CityGeneratorStreetPropsBuilder.VariantPool(plazaSettings.benchPrefab, plazaSettings.benchVariants);
+            List<GameObject> ownVegetation = plazaSettings.vegetationPrefabs.FindAll(prefab => prefab != null);
+            if (ownVegetation.Count > 0)
+                vegetationSettings = new VegetationSettings { prefabs = ownVegetation, density = plazaSettings.vegetationDensity };
+
             var solidInstances = new List<GameObject>();
             lawnInstances = new List<GameObject>();
             int plazaIndex = 0;
@@ -57,17 +67,19 @@ namespace CityGenerator.Editor
                 Transform blockGroup = GetOrCreateGroup(plazaGroup, $"Plaza_{block.gridX}_{block.gridY}");
                 var obstacles = new List<GameObject>();
 
-                List<GameObject> lawns = BuildLawns(plazaSettings.lawnPrefab, blockGroup, block.center);
+                List<GameObject> lawns = BuildLawns(CityGeneratorStreetPropsBuilder.PickVariant(lawnPool, variantRandom), blockGroup, block.center);
                 lawnInstances.AddRange(lawns);
 
-                if (plazaSettings.centerpiecePrefab != null)
+                GameObject centerpiecePrefab = CityGeneratorStreetPropsBuilder.PickVariant(centerpieces, variantRandom);
+                if (centerpiecePrefab != null)
                 {
-                    GameObject centerpiece = InstantiateAt(plazaSettings.centerpiecePrefab, blockGroup, block.center, Quaternion.identity, "Centerpiece");
+                    GameObject centerpiece = InstantiateAt(centerpiecePrefab, blockGroup, block.center, Quaternion.identity, "Centerpiece");
                     obstacles.Add(centerpiece);
                 }
 
-                if (plazaSettings.benchPrefab != null)
-                    obstacles.AddRange(BuildBenches(plazaSettings.benchPrefab, blockGroup, block.center));
+                GameObject benchPrefab = CityGeneratorStreetPropsBuilder.PickVariant(benchPool, variantRandom);
+                if (benchPrefab != null)
+                    obstacles.AddRange(BuildBenches(benchPrefab, blockGroup, block.center));
 
                 List<GameObject> vegetation = BuildVegetation(vegetationSettings, treesGroup, block.center, obstacles, random, plazaIndex, cache);
 

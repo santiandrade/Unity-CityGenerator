@@ -113,6 +113,8 @@ namespace CityGenerator.Editor
                     issues.Add(new CityGeneratorValidationIssue("vegetation.prefabs", $"Vegetation: entry {i + 1} is empty and will be skipped.", isWarning: true));
             }
 
+            ValidateDecoration(settings, issues);
+
             if (settings.general.inputActions != null)
                 ValidateInputActions(settings, issues);
 
@@ -600,6 +602,81 @@ namespace CityGenerator.Editor
 
             return visited.Count == selectedSet.Count;
         }
+
+        /// <summary>SPEC 25: variants, plaza vegetation, street furniture and spans. All optional: a problem here never blocks generation, except a span hanging too low over the road.</summary>
+        private static void ValidateDecoration(CityGeneratorSettings settings, List<CityGeneratorValidationIssue> issues)
+        {
+            CheckPrefabs("plaza.centerpieceVariants", "Plaza: Centerpiece Variants", settings.plaza.centerpieceVariants);
+            CheckPrefabs("plaza.lawnVariants", "Plaza: Lawn Variants", settings.plaza.lawnVariants);
+            CheckPrefabs("plaza.benchVariants", "Plaza: Bench Variants", settings.plaza.benchVariants);
+            CheckPrefabs("plaza.vegetationPrefabs", "Plaza: Vegetation Prefabs", settings.plaza.vegetationPrefabs);
+            CheckPrefabs("props.lampVariants", "Props: Lamp Variants", settings.props.lampVariants);
+            CheckPrefabs("props.binVariants", "Props: Bin Variants", settings.props.binVariants);
+            if (settings.props.lampPrefab == null && settings.props.lampVariants.Count > 0)
+                issues.Add(new CityGeneratorValidationIssue("props.lampVariants", "Props: Lamp Variants are ignored without a Lamp Prefab.", isWarning: true));
+            if (settings.props.binPrefab == null && settings.props.binVariants.Count > 0)
+                issues.Add(new CityGeneratorValidationIssue("props.binVariants", "Props: Bin Variants are ignored without a Bin Prefab.", isWarning: true));
+
+            for (int i = 0; i < settings.props.furniture.Count; i++)
+            {
+                StreetFurnitureEntry entry = settings.props.furniture[i];
+                CheckPrefab("props.furniture", $"Street Furniture: entry {i + 1}", entry.prefab);
+                CheckDistricts("props.furniture", $"Street Furniture: entry {i + 1}", entry.districts);
+            }
+
+            for (int i = 0; i < settings.props.spans.Count; i++)
+            {
+                StreetSpanEntry entry = settings.props.spans[i];
+                CheckPrefab("props.spans", $"Street Spans: entry {i + 1}", entry.prefab);
+                CheckDistricts("props.spans", $"Street Spans: entry {i + 1}", entry.districts);
+                if (entry.prefab == null)
+                    continue;
+
+                float clearance = CityGeneratorStreetFurnitureBuilder.ClearanceOverRoad(entry.prefab);
+                if (clearance < CityGeneratorConstants.StreetSpanMinClearance)
+                    issues.Add(new CityGeneratorValidationIssue("props.spans", $"Street Spans: entry {i + 1} ('{entry.prefab.name}') hangs {clearance:0.0} m above the road; it needs at least {CityGeneratorConstants.StreetSpanMinClearance:0.0} m."));
+                foreach (Collider collider in entry.prefab.GetComponentsInChildren<Collider>(true))
+                {
+                    if (Mathf.Abs(entry.prefab.transform.InverseTransformPoint(collider.transform.TransformPoint(ColliderCenter(collider))).x) < CityGeneratorConstants.StreetWidth / 2f)
+                    {
+                        issues.Add(new CityGeneratorValidationIssue("props.spans", $"Street Spans: entry {i + 1} ('{entry.prefab.name}') has a Collider over the road; only its posts, on the sidewalks, may have one."));
+                        break;
+                    }
+                }
+            }
+
+            void CheckPrefabs(string path, string label, List<GameObject> prefabs)
+            {
+                for (int i = 0; i < prefabs.Count; i++)
+                    CheckPrefab(path, $"{label}: entry {i + 1}", prefabs[i]);
+            }
+
+            void CheckPrefab(string path, string label, GameObject prefab)
+            {
+                if (prefab == null)
+                    issues.Add(new CityGeneratorValidationIssue(path, $"{label} is empty and will be skipped.", isWarning: true));
+                else if (prefab.GetComponentInChildren<Renderer>() == null)
+                    issues.Add(new CityGeneratorValidationIssue(path, $"{label} ('{prefab.name}') has no Renderer in its hierarchy, so its footprint falls back to a fake 0.5m size.", isWarning: true));
+            }
+
+            void CheckDistricts(string path, string label, List<string> names)
+            {
+                foreach (string name in names)
+                {
+                    if (!settings.districts.Exists(district => CityGeneratorStreetFurnitureBuilder.SameName(district.name, name)))
+                        issues.Add(new CityGeneratorValidationIssue(path, $"{label} names the district '{name}', which does not exist.", isWarning: true));
+                }
+            }
+        }
+
+        private static Vector3 ColliderCenter(Collider collider) => collider switch
+        {
+            BoxCollider box => box.center,
+            SphereCollider sphere => sphere.center,
+            CapsuleCollider capsule => capsule.center,
+            MeshCollider { sharedMesh: not null } mesh => mesh.sharedMesh.bounds.center,
+            _ => Vector3.zero,
+        };
 
         /// <summary>Item 10 gap 5: confirms the Move/Sprint/Jump/Look action names configured under Player > Input Actions actually exist in the assigned asset's action map, with the expected control type — a typo here otherwise fails silently at runtime (the action is just never found).</summary>
         private static void ValidateInputActions(CityGeneratorSettings settings, List<CityGeneratorValidationIssue> issues)

@@ -37,6 +37,8 @@ namespace CityGenerator.Runtime
         public int lampCount;
         public int binCount;
         public int streetTreeCount;
+        public int furnitureCount;
+        public int spanCount;
         public int trafficLightCount;
         [Tooltip("Configured Custom Pedestrian entry count (settings.customPedestrians), not a live agent count.")]
         public int customPedestrianCount;

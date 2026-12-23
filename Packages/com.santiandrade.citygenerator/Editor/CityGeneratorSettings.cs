@@ -108,6 +108,16 @@ namespace CityGenerator.Editor
         public GameObject lawnPrefab; // required if plazaCells is non-empty
         [Tooltip("Optional bench placed around each plaza's lawn quadrants.")]
         public GameObject benchPrefab; // optional
+        [Tooltip("Optional alternatives to the Centerpiece Prefab: each plaza picks one of them (or the Centerpiece Prefab) at random. Empty: every plaza gets the same one.")]
+        public List<GameObject> centerpieceVariants = new();
+        [Tooltip("Optional alternatives to the Lawn Prefab: each plaza picks one of them (or the Lawn Prefab) for its four quadrants. Empty: every plaza gets the same one.")]
+        public List<GameObject> lawnVariants = new();
+        [Tooltip("Optional alternatives to the Bench Prefab: each plaza picks one of them (or the Bench Prefab) for its four benches. Empty: every plaza gets the same one.")]
+        public List<GameObject> benchVariants = new();
+        [Tooltip("Optional tree/plant prefabs of the plazas. Empty: plazas use the Vegetation card's prefabs and density, like the streets.")]
+        public List<GameObject> vegetationPrefabs = new();
+        [Tooltip("Density of the plazas' own vegetation, on the same scale as the Vegetation card's. Only used when Vegetation Prefabs (above) has at least one entry.")]
+        [Range(0f, 1f)] public float vegetationDensity = 0.2f;
     }
 
     [Serializable]
@@ -137,6 +147,34 @@ namespace CityGenerator.Editor
         [Range(0f, 100f)] public float percentage;
     }
 
+    // Where a street furniture entry stands (SPEC 25). Consumed by CityGeneratorStreetFurnitureBuilder.
+    [Serializable]
+    internal enum StreetFurniturePlacement { Kerb, Crossing, Plaza }
+
+    [Serializable]
+    internal class StreetFurnitureEntry
+    {
+        [Tooltip("Prefab for this entry. Its local +Z faces the street (Kerb, Crossing) or the plaza's path (Plaza). Give it a Collider if pedestrians must walk around it.")]
+        public GameObject prefab;
+        [Tooltip("Where it stands: Kerb (along the edge of every sidewalk, between the lamps), Crossing (beside the zebra crossings) or Plaza (beside the paths inside the plazas).")]
+        public StreetFurniturePlacement placement = StreetFurniturePlacement.Kerb;
+        [Tooltip("Fraction of this placement's candidate points, counted over the whole city (or over the districts below), filled with this prefab.")]
+        [Range(0f, 1f)] public float density;
+        [Tooltip("Names of the districts it is confined to. Empty: the whole city.")]
+        public List<string> districts = new();
+    }
+
+    [Serializable]
+    internal class StreetSpanEntry
+    {
+        [Tooltip("Prefab hung across a street, e.g. bunting, lanterns or overhead cables. Its local X crosses the street, its pivot is on the street's axis at sidewalk height, and everything over the road must stay above the minimum clearance. Colliders, if any, must only be on its posts.")]
+        public GameObject prefab;
+        [Tooltip("Fraction of the candidate points, counted over the whole city (or over the districts below), filled with this prefab. There are two per street stretch between two blocks.")]
+        [Range(0f, 1f)] public float density;
+        [Tooltip("Names of the districts it is confined to: a street counts when a block at either side belongs to one of them. Empty: the whole city.")]
+        public List<string> districts = new();
+    }
+
     // Which corner of each signalled arm a traffic light stands on, seen by the driver arriving
     // on that arm. Consumed by CityGeneratorTrafficBuilder.PlaceTrafficLight.
     [Serializable]
@@ -160,6 +198,14 @@ namespace CityGenerator.Editor
         public GameObject binPrefab;
         [Tooltip("Fraction of candidate corner points filled with a bin.")]
         [Range(0f, 1f)] public float binDensity = 0.3f;
+        [Tooltip("Optional alternatives to the Lamp Prefab: each block picks one of them (or the Lamp Prefab) for all its lamps. Empty: every block gets the same one.")]
+        public List<GameObject> lampVariants = new();
+        [Tooltip("Optional alternatives to the Bin Prefab: each block picks one of them (or the Bin Prefab) for all its bins. Empty: every block gets the same one.")]
+        public List<GameObject> binVariants = new();
+        [Tooltip("Optional extra street furniture, each entry with its own prefab, placement, density and districts.")]
+        public List<StreetFurnitureEntry> furniture = new();
+        [Tooltip("Optional decorations hung across the streets, each entry with its own prefab, density and districts.")]
+        public List<StreetSpanEntry> spans = new();
 
         // The prefab generation actually places, and the settings path validation reports it
         // under, for the current trafficLightSide. Every consumer goes through these two, so the
